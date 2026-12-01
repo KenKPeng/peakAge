@@ -7,7 +7,7 @@
 #' This summary uses cmdstanr's built-in summary table, which is stable and fast.
 #' It groups parameters by submodel blocks and optionally renames regression
 #' coefficients using the design-matrix column names.
-#' Extended fits also summarize the random-effect scales and correlations,
+#' Joint fits also summarize the random-effect scales and correlations,
 #' the residual distribution, and any competition-level coefficients.
 #'
 #' Note: prior settings (if stored in the fit object) are kept in the returned object
@@ -18,7 +18,7 @@
 #'   Default c(0.05, 0.5, 0.95).
 #' @param include_diagnostics Logical; include rhat/ess columns if available.
 #' @param include_population Logical; include population/baseline parameters.
-#'   For extended fits, this includes the intercepts, random-effect scales and
+#'   For joint fits, this includes the intercepts, random-effect scales and
 #'   correlations, and residual distribution parameters.
 #' @param rename_coefs Logical; if TRUE, rename beta rows using design matrix column names.
 #' @param format Output format: "data.frame" or "html" (knitr::kable if available).
@@ -47,13 +47,13 @@ summarise_peakage <- function(object,
   rename_coefs        <- isTRUE(rename_coefs)
 
   curve <- object$curve %||% "symmetric"
-  extended <- identical(object$model, "extended")
+  joint <- .peakage_is_joint(object)
 
   # ---- parameter blocks based on stan_data dimensions ----
-  if (extended) {
-    blocks <- .peakage_extended_blocks(object$design, include_population)
+  if (joint) {
+    blocks <- .peakage_joint_blocks(object$design, include_population)
     avail <- object$fit$metadata()$variables
-    term_labels <- .peakage_extended_terms(object$design, object$group_levels)
+    term_labels <- .peakage_joint_terms(object$design, object$group_levels)
   } else {
     blocks <- .peakage_param_blocks(curve = curve, stan_data = object$stan_data)
     if (!include_population) {
@@ -78,11 +78,11 @@ summarise_peakage <- function(object,
       variables = vars,
       probs = probs,
       include_diagnostics = include_diagnostics,
-      extended = extended
+      joint = joint
     )
     if (nrow(tab) == 0) next
 
-    if (rename_coefs && extended) {
+    if (rename_coefs && joint) {
       tab$term <- tab$variable
       labels <- unname(term_labels[tab$variable])
       tab$term[!is.na(labels)] <- labels[!is.na(labels)]
@@ -106,7 +106,7 @@ summarise_peakage <- function(object,
     prior = object$prior %||% NULL,  # keep, but do not print
     call = match.call()
   )
-  if (extended) res$model <- "extended"
+  if (joint) res$model <- "joint"
   class(res) <- "peakage_summary"
 
   if (format == "html") {
@@ -177,7 +177,7 @@ print.peakage_summary <- function(x, ...) {
   blocks
 }
 
-.peakage_extended_blocks <- function(design, include_population) {
+.peakage_joint_blocks <- function(design, include_population) {
   coefficient_rows <- function(prefix, terms) {
     i <- seq_along(terms)
     if (!include_population) i <- i[terms != "(Intercept)"]
@@ -200,7 +200,7 @@ print.peakage_summary <- function(x, ...) {
   blocks
 }
 
-.peakage_extended_terms <- function(design, group_levels) {
+.peakage_joint_terms <- function(design, group_levels) {
   coefficient_labels <- function(prefix, terms) {
     stats::setNames(as.character(terms), sprintf("%s[%d]", prefix, seq_along(terms)))
   }
@@ -219,8 +219,8 @@ print.peakage_summary <- function(x, ...) {
   )
 }
 
-.peakage_cmdstan_summary <- function(fit, variables, probs, include_diagnostics, extended = FALSE) {
-  if (extended) {
+.peakage_cmdstan_summary <- function(fit, variables, probs, include_diagnostics, joint = FALSE) {
+  if (joint) {
     measures <- list("mean", "median", "sd", "mad")
     if (length(probs)) {
       measures <- c(measures, list(function(x) {

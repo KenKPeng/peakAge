@@ -10,7 +10,7 @@ Description: Bayesian hierarchical models for estimating athletes' peak age
     and performance trajectories using symmetric and asymmetric latent
     peak-performance curves. The package supports athlete-level covariates,
     population-level effects, and Bayesian uncertainty quantification via
-    posterior summaries and visualizations. An extended asymmetric model
+    posterior summaries and visualizations. The asymmetric joint model
     supports correlated athlete effects, competition-level covariates,
     grouped peak-height scales, and athlete-specific residual scales with
     standardized two-piece Student-t errors.

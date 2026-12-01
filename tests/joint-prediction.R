@@ -16,15 +16,18 @@ if (requireNamespace("posterior", quietly = TRUE)) {
     fit = structure(list(draws = function(variables, format) {
       posterior::as_draws_matrix(draws[, variables, drop = FALSE])
     }), class = "CmdStanMCMC"),
-    athlete_ids = "A1", model = "extended", curve = "asymmetric",
+    athlete_ids = "A1", model = "joint", curve = "asymmetric",
     design = list(observation = character())
   )
   records <- data.frame(Athlete_id = "A1", age = c(24, 27, 30), y = c(0.7, 0.9, 0.65))
-  set.seed(124)
-  plot <- plot_athlete_curve(fit, records, "A1", band_type = "pred")
-  stopifnot(inherits(plot, "ggplot"))
-  ribbon <- ggplot2::ggplot_build(plot)$data[[1L]]
-  stopifnot(nrow(ribbon) == 200L,
-            all(is.finite(ribbon$ymin)), all(is.finite(ribbon$ymax)),
-            all(ribbon$ymin < ribbon$ymax))
+  for (model in c("joint", "extended")) {
+    fit$model <- model
+    set.seed(124)
+    plot <- plot_athlete_curve(fit, records, "A1", band_type = "pred")
+    stopifnot(inherits(plot, "ggplot"))
+    ribbon <- ggplot2::ggplot_build(plot)$data[[1L]]
+    stopifnot(nrow(ribbon) == 200L,
+              all(is.finite(ribbon$ymin)), all(is.finite(ribbon$ymax)),
+              all(ribbon$ymin < ribbon$ymax))
+  }
 }

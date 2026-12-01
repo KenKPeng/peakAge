@@ -13,14 +13,14 @@ utils::globalVariables(c("lo", "hi", "mu", "T_hat"))
 #' Band types:
 #' - band_type = "mu": posterior credible band for latent mean curve mu(age)
 #' - band_type = "pred": posterior predictive band for new observations y(age)
-#' For extended fits, predictive bands use the athlete's residual SD and the
+#' For joint fits, predictive bands use the athlete's residual SD and the
 #' fitted two-piece Student-t error distribution. If the model has competition
 #' covariates, curves and bands use a zero competition adjustment. Observed
 #' scores are shifted to this reference using the posterior mean adjustment.
 #'
 #' @param fit A `peakage_fit` returned by [fit_peakage()].
 #' @param df Long-format data used for fitting (or compatible), containing id/age/y.
-#'   When plotting observed scores from an extended fit, include its competition
+#'   When plotting observed scores from a joint fit, include its competition
 #'   covariates as well.
 #' @param athlete_id One or more athlete IDs (e.g. "A2" or c("A2","A7")).
 #' @param id,age,y Column names in df. If NULL, uses fit$id_col / fit$age_col / fit$y_col,
@@ -118,9 +118,9 @@ plot_athlete_curve <- function(fit,
   }
 
   curve <- fit$curve %||% "symmetric"
-  extended <- identical(fit$model, "extended")
+  joint <- .peakage_is_joint(fit)
   predictive <- isTRUE(show_band) && band_type == "pred"
-  adjusted <- extended && length(fit$design$observation) > 0L
+  adjusted <- joint && length(fit$design$observation) > 0L
   adjusted_points <- adjusted && isTRUE(show_points)
   y_label <- if (adjusted_points) paste0(y, " (adjusted)") else y
   caption <- if (adjusted) {
@@ -137,7 +137,7 @@ plot_athlete_curve <- function(fit,
   } else {
     c("T_hat", "p_hat", "logkL_hat", "logkR_hat")
   }
-  if (extended) {
+  if (joint) {
     if (predictive) vars <- c(vars, "sigma_y_i")
     vars <- as.vector(outer(vars, i_vec, function(var, i) sprintf("%s[%d]", var, i)))
     if (predictive) vars <- c(vars, "error_shape", "error_nu")
@@ -171,7 +171,7 @@ plot_athlete_curve <- function(fit,
   }
 
   # For pred band
-  if (predictive && !extended) {
+  if (predictive && !joint) {
     if (!"sigma_y" %in% colnames(dr)) stop("sigma_y draws missing; cannot draw predictive band.")
     sig_draw <- dr[, "sigma_y"]
   }
@@ -245,13 +245,13 @@ plot_athlete_curve <- function(fit,
       } else {
         # posterior predictive
         yrep_mat <- mu_mat
-        sigma <- if (extended) grab_vec_i("sigma_y_i", i) else sig_draw
-        if (extended) {
+        sigma <- if (joint) grab_vec_i("sigma_y_i", i) else sig_draw
+        if (joint) {
           shape <- as.numeric(dr[, "error_shape"])
           nu <- as.numeric(dr[, "error_nu"])
         }
         for (s in seq_len(S)) {
-          error <- if (extended) {
+          error <- if (joint) {
             sigma[s] * .peakage_split_t_rng(G, shape[s], nu[s])
           } else {
             stats::rnorm(G, mean = 0, sd = sigma[s])
@@ -440,12 +440,12 @@ plot_athlete_curve <- function(fit,
                                 contrasts.arg = fit$observation_contrasts)
   columns <- fit$design$observation
   if (!all(columns %in% colnames(design)) || any(!is.finite(design))) {
-    stop("`df` must match the competition design used in the extended fit.")
+    stop("`df` must match the competition design used in the joint fit.")
   }
   as.vector(design[, columns, drop = FALSE] %*% delta_mean)
 }
 
-# Center and standardize the two-piece Student-t used by the extended likelihood.
+# Center and standardize the two-piece Student-t used by the joint likelihood.
 .peakage_split_t_rng <- function(n, shape, nu) {
   asymmetry <- tanh(shape / 2)
   half_t_mean <- sqrt(nu / pi) * exp(lgamma((nu - 1) / 2) - lgamma(nu / 2))

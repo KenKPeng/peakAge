@@ -1,7 +1,7 @@
 library(peakAge)
 
-prepare <- getFromNamespace(".peakage_extended_data", "peakAge")
-make_priors <- getFromNamespace(".peakage_extended_priors", "peakAge")
+prepare <- getFromNamespace(".peakage_joint_data", "peakAge")
+make_priors <- getFromNamespace(".peakage_joint_priors", "peakAge")
 expect_error <- function(expr, text) {
   message <- tryCatch({ force(expr); NA_character_ }, error = conditionMessage)
   stopifnot(!is.na(message), grepl(text, message, fixed = TRUE))
@@ -50,7 +50,7 @@ stopifnot(
   identical(prior$scale_sd, c(0.2, 0.3, 0.4, 0.1))
 )
 expect_error(make_priors(list(beta_sd = list(tau = 0)), prepared$design), "positive")
-expect_error(make_priors(list(unknown = 1), prepared$design), "Invalid extended prior")
+expect_error(make_priors(list(unknown = 1), prepared$design), "Invalid joint prior")
 
 bad <- records
 bad$cohort[1L] <- 2
@@ -61,3 +61,23 @@ expect_error(build(bad), "missing values")
 bad <- records
 bad$constant <- 1
 expect_error(build(bad, ~ constant), "must not include a constant")
+
+local({
+  cache <- getFromNamespace(".peakage_model_cache", "peakAge")
+  path <- normalizePath(system.file("stan", "peakage_joint.stan", package = "peakAge"),
+                        winslash = "/", mustWork = TRUE)
+  previous <- if (exists(path, cache, inherits = FALSE)) get(path, cache) else NULL
+  on.exit(if (is.null(previous)) rm(list = path, envir = cache) else
+    assign(path, previous, envir = cache))
+  assign(path, list(sample = function(data, ...) {
+    structure(list(), class = "CmdStanMCMC")
+  }), envir = cache)
+  fits <- lapply(c("joint", "extended"), function(model) {
+    fit_peakage(records, model = model, curve = "asymmetric",
+                peak_formula = formulas$tau, p_formula = formulas$alpha,
+                left_formula = formulas$L, right_formula = formulas$R,
+                observation_formula = ~ indoor, peak_sd_group = "event")
+  })
+  stopifnot(identical(fits[[1L]]$stan_data, fits[[2L]]$stan_data),
+            all(vapply(fits, function(fit) identical(fit$model, "joint"), logical(1))))
+})

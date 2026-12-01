@@ -25,7 +25,7 @@
 #'     # or asymmetric:
 #'     # k = list(pop = list(L = c(meanL, sdL), R = c(meanR, sdR)))
 #'   )
-#'   For the extended model, \code{beta_mean} and \code{beta_sd} are lists
+#'   For the joint model, \code{beta_mean} and \code{beta_sd} are lists
 #'   indexed by \code{alpha}, \code{L}, \code{R}, and \code{tau}. Each entry
 #'   is a scalar or a vector for that formula's model matrix, with names
 #'   matching the design columns when supplied. Other fields are
@@ -39,15 +39,15 @@
 #' @param formula Deprecated/compatibility alias for `peak_formula`.
 #' @param id,age,y Column names in df.
 #' @param grainsize grainsize for Stan reduce_sum.
-#' @param model Fit \code{"baseline"} (default) or the opt-in \code{"extended"}
-#'   asymmetric model. The extended model jointly estimates correlated athlete
+#' @param model Fit \code{"baseline"} (default) or \code{"joint"}.
+#'   The joint model estimates correlated athlete
 #'   effects, athlete-specific residual SDs, and two-piece Student-t errors.
 #' @param left_formula,right_formula Optional athlete-level formulas for the two
-#'   log curvatures in the extended model. Each defaults to \code{k_formula}.
+#'   log curvatures in the joint model. Each defaults to \code{k_formula}.
 #' @param observation_formula One-sided competition-level formula for the
-#'   extended model. Its intercept is omitted because peak height supplies it.
+#'   joint model. Its intercept is omitted because peak height supplies it.
 #' @param peak_sd_group Optional name of an athlete-level column identifying
-#'   groups that share a peak-height SD in the extended model.
+#'   groups that share a peak-height SD in the joint model.
 #' @param iter_warmup,iter_sampling MCMC iterations.
 #' @param chains,parallel_chains,threads_per_chain Sampling parallelism.
 #' @param adapt_delta,max_treedepth Stan NUTS controls.
@@ -81,7 +81,7 @@ fit_peakage <- function(df,
                         refresh = 0,
                         stan_file = NULL,
                         ...,
-                        model = c("baseline", "extended"),
+                        model = c("baseline", "joint"),
                         left_formula = NULL,
                         right_formula = NULL,
                         observation_formula = ~ 0,
@@ -91,14 +91,16 @@ fit_peakage <- function(df,
   }
 
   curve <- match.arg(curve)
-  model <- match.arg(model)
+  model <- if (missing(model)) "baseline" else
+    match.arg(model, c("baseline", "joint", "extended"))
+  if (model == "extended") model <- "joint"
 
   # ---- backward compatibility: formula -> peak_formula ----
   if (!is.null(formula)) peak_formula <- formula
 
-  if (model == "extended") {
-    if (curve != "asymmetric") stop("The extended model requires curve = 'asymmetric'.")
-    return(.fit_peakage_extended(
+  if (model == "joint") {
+    if (curve != "asymmetric") stop("The joint model requires curve = 'asymmetric'.")
+    return(.fit_peakage_joint(
       df, peak_formula, p_formula,
       if (is.null(left_formula)) k_formula else left_formula,
       if (is.null(right_formula)) k_formula else right_formula,
@@ -111,7 +113,7 @@ fit_peakage <- function(df,
   }
   if (!is.null(left_formula) || !is.null(right_formula) ||
       !missing(observation_formula) || !is.null(peak_sd_group)) {
-    stop("Extended model options require model = 'extended'.")
+    stop("Joint model options require model = 'joint'.")
   }
 
   # --- locate Stan file inside installed package (preferred) ---
@@ -279,7 +281,7 @@ fit_peakage <- function(df,
 .peakage_build_priors <- function(prior = NULL, curve = c("symmetric", "asymmetric")) {
   curve <- match.arg(curve)
 
-  # v1 defaults assuming y roughly in [0, 1]
+  # Defaults assume y roughly in [0, 1].
   defaults <- list(
     p = list(pop = c(0.5, 1.0)),        # p_pop ~ N(0.5, 1)
     k = list(pop = c(0.0, 2.0)),        # logk_pop ~ N(0, 2) or used for both sides

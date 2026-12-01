@@ -1,5 +1,9 @@
-# Build separate athlete and competition design matrices for the extended model.
-.peakage_extended_data <- function(df, formulas, observation_formula, peak_sd_group,
+.peakage_is_joint <- function(object) {
+  isTRUE(object$model %in% c("joint", "extended"))
+}
+
+# Build separate athlete and competition design matrices for the joint model.
+.peakage_joint_data <- function(df, formulas, observation_formula, peak_sd_group,
                                    id, age, y, grainsize) {
   if (!is.null(peak_sd_group) &&
       (!is.character(peak_sd_group) || length(peak_sd_group) != 1L ||
@@ -102,7 +106,7 @@
 }
 
 # Fixed prior locations and scales are passed as Stan data.
-.peakage_extended_priors <- function(prior, design) {
+.peakage_joint_priors <- function(prior, design) {
   means <- c(alpha = .5, L = log(.25), R = log(.25), tau = log(28))
   intercept_sds <- c(alpha = 1, L = 1.5, R = 1.5, tau = .5)
   slope_sds <- c(alpha = 1, L = .5, R = .5, tau = .1)
@@ -126,7 +130,7 @@
     }
   }
   if (is.null(prior)) prior <- list()
-  check_names(prior, names(defaults), "extended prior")
+  check_names(prior, names(defaults), "joint prior")
   values <- function(x, keys, label, positive = TRUE) {
     if (!is.numeric(x) || any(!is.finite(x)) || (positive && any(x <= 0))) {
       stop(label, " must contain finite", if (positive) ", positive" else "", " values.")
@@ -159,13 +163,13 @@
   out
 }
 
-.fit_peakage_extended <- function(df, peak_formula, p_formula, left_formula, right_formula,
+.fit_peakage_joint <- function(df, peak_formula, p_formula, left_formula, right_formula,
                                   observation_formula, peak_sd_group, prior, id, age, y,
                                   grainsize, stan_file, ...) {
   formulas <- list(alpha = p_formula, L = left_formula, R = right_formula, tau = peak_formula)
-  prepared <- .peakage_extended_data(df, formulas, observation_formula, peak_sd_group,
+  prepared <- .peakage_joint_data(df, formulas, observation_formula, peak_sd_group,
                                      id, age, y, grainsize)
-  prior <- .peakage_extended_priors(prior, prepared$design)
+  prior <- .peakage_joint_priors(prior, prepared$design)
   stan_data <- prepared$stan_data
   for (component in names(formulas)) {
     stan_data[[paste0("beta_prior_mean_", component)]] <- prior$beta_mean[[component]]
@@ -180,8 +184,8 @@
   stan_data$error_nu_prior_shape <- prior$error_nu_shape
   stan_data$error_nu_prior_rate <- prior$error_nu_rate
   if (is.null(stan_file)) {
-    stan_file <- system.file("stan", "peakage_extended.stan", package = "peakAge")
-    if (!nzchar(stan_file)) stan_file <- file.path("inst", "stan", "peakage_extended.stan")
+    stan_file <- system.file("stan", "peakage_joint.stan", package = "peakAge")
+    if (!nzchar(stan_file)) stan_file <- file.path("inst", "stan", "peakage_joint.stan")
   }
   if (!file.exists(stan_file)) stop("Stan file not found at: ", stan_file)
   model <- .peakage_get_model(stan_file)
@@ -213,7 +217,7 @@
   fit <- do.call(model$sample, c(list(data = stan_data_cmdstan), args))
   prepared$stan_data <- stan_data
   structure(c(prepared, list(
-    fit = fit, model = "extended", curve = "asymmetric", prior = prior,
+    fit = fit, model = "joint", curve = "asymmetric", prior = prior,
     peak_formula = peak_formula, p_formula = p_formula, left_formula = left_formula,
     right_formula = right_formula, peak_sd_group = peak_sd_group,
     id_col = id, age_col = age, y_col = y, stan_file = stan_file,

@@ -10,10 +10,10 @@
 #' @param include_ci Logical; include 95% CI if TRUE.
 #' @param include_p Logical; include p if TRUE.
 #' @param include_k Logical; include k (or kL/kR) if TRUE.
-#'   Extended fits summarize curvature on its natural scale after exponentiating
+#'   Joint fits summarize curvature on its natural scale after exponentiating
 #'   each posterior draw.
 #' @param include_sigma_y Logical; include the athlete-specific residual SD for
-#'   an extended fit. Defaults to FALSE.
+#'   a joint fit. Defaults to FALSE.
 #'
 #' @return A data.frame with one row per athlete.
 #' @export
@@ -34,7 +34,7 @@ athlete_estimates <- function(fit,
   }
 
   curve <- fit$curve %||% "symmetric"
-  extended <- identical(fit$model, "extended")
+  joint <- .peakage_is_joint(fit)
   athlete_ids_all <- fit$athlete_ids
   I <- length(athlete_ids_all)
 
@@ -53,14 +53,14 @@ athlete_estimates <- function(fit,
     c("T_hat", "p_hat", "logkL_hat", "logkR_hat")
   }
   if (isTRUE(include_sigma_y)) {
-    if (!extended) {
-      stop("`include_sigma_y` requires an extended fit with athlete-specific residual SDs.")
+    if (!joint) {
+      stop("`include_sigma_y` requires a joint fit with athlete-specific residual SDs.")
     }
     vars <- c(vars, "sigma_y_i")
   }
 
   # ---- pull draws and compute summaries (robust 95% CI) ----
-  selected <- if (extended) {
+  selected <- if (joint) {
     as.vector(outer(vars, unique(keep_i), function(var, i) sprintf("%s[%d]", var, i)))
   } else {
     vars
@@ -74,7 +74,7 @@ athlete_estimates <- function(fit,
   dr <- dr[, ok, drop = FALSE]
   base <- idx$base[ok]
   ii   <- idx$i[ok]
-  if (extended && include_k) {
+  if (joint && include_k) {
     curvature <- base %in% c("logkL_hat", "logkR_hat")
     dr[, curvature] <- exp(dr[, curvature, drop = FALSE])
   }
@@ -119,7 +119,7 @@ athlete_estimates <- function(fit,
   if (isTRUE(include_sigma_y)) add_family("sigma_y_i", "sigma_y")
 
   if (include_k) {
-    if (extended) {
+    if (joint) {
       add_family("logkL_hat", "kL")
       add_family("logkR_hat", "kR")
     } else if (curve == "symmetric") {

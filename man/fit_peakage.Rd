@@ -27,7 +27,7 @@ fit_peakage(
   refresh = 0,
   stan_file = NULL,
   ...,
-  model = c("baseline", "extended"),
+  model = c("baseline", "joint"),
   left_formula = NULL,
   right_formula = NULL,
   observation_formula = ~0,
@@ -60,7 +60,7 @@ k = list(pop = c(mean, sd))   # symmetric
 # or asymmetric:
 # k = list(pop = list(L = c(meanL, sdL), R = c(meanR, sdR)))
 )
-For the extended model, \code{beta_mean} and \code{beta_sd} are lists
+For the joint model, \code{beta_mean} and \code{beta_sd} are lists
 indexed by \code{alpha}, \code{L}, \code{R}, and \code{tau}. Each entry
 is a scalar or a vector for that formula's model matrix, with names
 matching the design columns when supplied. Other fields are
@@ -93,18 +93,18 @@ the bundled file for the selected model and curve.}
 
 \item{...}{Passed to cmdstanr::CmdStanModel$sample().}
 
-\item{model}{Fit \code{"baseline"} (default) or the opt-in \code{"extended"}
-asymmetric model. The extended model jointly estimates correlated athlete
+\item{model}{Fit \code{"baseline"} (default) or \code{"joint"}.
+The joint model estimates correlated athlete
 effects, athlete-specific residual SDs, and two-piece Student-t errors.}
 
 \item{left_formula, right_formula}{Optional athlete-level formulas for the two
-log curvatures in the extended model. Each defaults to \code{k_formula}.}
+log curvatures in the joint model. Each defaults to \code{k_formula}.}
 
 \item{observation_formula}{One-sided competition-level formula for the
-extended model. Its intercept is omitted because peak height supplies it.}
+joint model. Its intercept is omitted because peak height supplies it.}
 
 \item{peak_sd_group}{Optional name of an athlete-level column identifying
-groups that share a peak-height SD in the extended model.}
+groups that share a peak-height SD in the joint model.}
 }
 \value{
 An object of class \code{peakage_fit}.
